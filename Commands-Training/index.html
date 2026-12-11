@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commands, from button to motor</title>
+<meta name="description" content="A reading and practice workbook on WPILib commands, built from our own robot code.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<meta name="theme-color" content="#0a2a52">
+<link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="bar">
+  <a class="bar-name" href="#top">Commands training</a>
+  <nav aria-label="Sections">
+    <a href="#lifecycle">Lifecycle</a>
+    <a href="#requirements">Requirements</a>
+    <a href="#triggers">Triggers</a>
+    <a href="#groups">Groups</a>
+    <a href="#practice">Practice</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<!-- ================= HERO ================= -->
+<section class="hero">
+  <h1>Commands, from button to motor</h1>
+  <div class="hero-text">
+    <p class="lede">Read a bit, then try the thing next to it. Everything here comes from our own <code>commands</code> folder, and it takes about an hour.</p>
+    <a class="btn" href="#lifecycle">Start with the lifecycle</a>
+  </div>
+  <div class="hero-code" aria-label="HolonomicDrive.java, annotated">
+<pre id="heroCode"><code><span data-hl="none">public class HolonomicDrive extends Command {</span>
+<span data-hl="none">    ...</span>
+<span data-hl="initialize">    @Override public void initialize() {</span>
+<span data-hl="initialize">        for (Runnable r : resetRunnables) r.run();</span>
+<span data-hl="initialize">    }</span>
+<span data-hl="none"></span>
+<span data-hl="execute">    @Override public void execute() {</span>
+<span data-hl="execute">        drive.runVelocity(speedsSupplier.get());</span>
+<span data-hl="execute">    }</span>
+<span data-hl="none">}</span></code></pre>
+    <p class="hero-note" id="heroNote" aria-live="off">Scheduler tick 0. Nothing has run yet.</p>
+  </div>
+</section>
+
+<!-- ================= LIFECYCLE ================= -->
+<section class="sec sec-soft" id="lifecycle">
+  <div class="sec-head">
+    <h2>Four methods and a promise</h2>
+    <p>Once a command is scheduled, the scheduler calls it every 20 milliseconds until it finishes or something else takes over.</p>
+  </div>
+  <div class="sec-body">
+    <p class="lead">Fifty times a second, <code>robotPeriodic()</code> calls <code>CommandScheduler.getInstance().run()</code>.</p>
+    <ol class="flow">
+      <li><b>Subsystems</b><span>Each <code>periodic()</code> runs.</span></li>
+      <li><b>Triggers</b><span>Buttons are checked. Commands get scheduled.</span></li>
+      <li><b>Commands</b><span>Every running command takes one step.</span></li>
+    </ol>
+    <p class="aside">A new command gets <code>initialize()</code> once. Then, every pass, <code>execute()</code> and <code>isFinished()</code>. When it says true, or the command is cancelled, <code>end(interrupted)</code> runs one last time.</p>
+  </div>
+  <div class="defs">
+    <div class="def"><h3>initialize()</h3><p>Runs once at the start. Reset things, set a goal, note where you started.</p></div>
+    <div class="def"><h3>execute()</h3><p>Runs every tick. Keep it quick. Never sleep or loop in here.</p></div>
+    <div class="def"><h3>isFinished()</h3><p>Checked every tick right after <code>execute()</code>. Return true to stop. By default it returns false, so the command runs until something cancels it.</p></div>
+    <div class="def"><h3>end(interrupted)</h3><p>Always runs once. <code>interrupted</code> is true if the command got cancelled, false if it finished by itself. Put your stop-the-motor code here.</p></div>
+  </div>
+</section>
+
+<section class="sec sec-dark" id="lifecycle-lab" aria-labelledby="lab1-h">
+  <div class="lab-head">
+    <h2 id="lab1-h">Step the scheduler</h2>
+    <p>Pick a command, make a guess, then step through it one tick at a time.</p>
+  </div>
+  <div class="lab">
+    <div class="lab-controls">
+      <label for="lcKind">Command</label>
+      <select id="lcKind">
+        <option value="arm">SetArmAngleTemplate extends Command (goal 36&deg;, threshold 2&deg;)</option>
+        <option value="drive">HolonomicDrive extends Command (never finishes)</option>
+        <option value="instant">InstantCommand (flywheel.stop())</option>
+        <option value="startend">Commands.startEnd (spin up, stop at end)</option>
+      </select>
+      <fieldset class="guess">
+        <legend>Guess first. How many times does <code>execute()</code> run for the InstantCommand?</legend>
+        <label><input type="radio" name="g1" value="0"> Never</label>
+        <label><input type="radio" name="g1" value="1"> Once</label>
+        <label><input type="radio" name="g1" value="many"> Until something cancels it</label>
+        <p class="guess-out" id="g1out" role="status"></p>
+      </fieldset>
+      <div class="btn-row">
+        <button class="btn" id="lcStep" type="button">Run one tick</button>
+        <button class="btn btn-quiet" id="lcCancel" type="button">Cancel it</button>
+        <button class="btn btn-quiet" id="lcReset" type="button">Start over</button>
+      </div>
+    </div>
+    <div class="lab-view">
+      <table class="ticks" id="lcTable">
+        <caption class="sr">What the scheduler called on each tick</caption>
+        <thead><tr><th scope="col">Tick</th><th scope="col">Calls, in order</th><th scope="col">State</th></tr></thead>
+        <tbody id="lcRows"></tbody>
+      </table>
+      <p class="lab-empty" id="lcEmpty">Nothing scheduled yet. Run one tick to schedule the command.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FORMS ================= -->
+<section class="sec" id="forms">
+  <div class="sec-head">
+    <h2>Four ways we write one</h2>
+    <p>They all run the same lifecycle. The difference is how much code you have to write.</p>
+  </div>
+  <div class="forms">
+    <article class="form-item">
+      <h3>A factory on the subsystem</h3>
+      <p>What we prefer. The subsystem owns the action, so it always passes <code>this</code> as the requirement and nobody can forget. The TODO at the top of <code>SetArmAngleTemplate</code> says the same thing.</p>
+<pre><code>// Flywheel.java
+public Command stopCommand() {
+    return new InstantCommand(() -&gt; stop(), this);
+}</code></pre>
+    </article>
+    <article class="form-item">
+      <h3>An inline command</h3>
+      <p><code>Commands.startEnd</code> takes one action for the start and one for the end. <code>RobotContainer</code> uses it for the &ldquo;Run Flywheel&rdquo; auto command. The stop action runs however the command ends.</p>
+<pre><code>Commands.startEnd(
+    () -&gt; flywheel.runVelocity(...),
+    flywheel::stop,
+    flywheel)</code></pre>
+    </article>
+    <article class="form-item">
+      <h3>A class that extends Command</h3>
+      <p>Use this when the command has its own state or logic. <code>SetArmAngleTemplate extends Command</code> keeps its goal and decides when it is done. <code>HolonomicDrive extends Command</code> resets its controllers on start.</p>
+<pre><code>public class SetArmAngleTemplate extends Command {
+    public SetArmAngleTemplate(Arm arm, ...) {
+        this.arm = arm;
+        addRequirements(arm);
+    }
+    // initialize, execute, isFinished, end
+}</code></pre>
+    </article>
+    <article class="form-item">
+      <h3>A group of other commands</h3>
+      <p><code>SequentialCommandTemplate extends SequentialCommandGroup</code> runs three small commands back to back. Its own comment points out you can usually do this inline instead of making a class.</p>
+<pre><code>// As a class, the way the template does it:
+public class SequentialCommandTemplate extends SequentialCommandGroup {
+    public SequentialCommandTemplate(Flywheel flywheel, double rpm) {
+        addCommands(flywheel.runVelocityCommand(...),
+                    new WaitCommand(1),
+                    flywheel.flywheelStop());
+    }
+}
+
+// Or inline, with no new class:
+flywheel.runVelocityCommand(rps)
+    .andThen(Commands.waitSeconds(1), flywheel.stopCommand())</code></pre>
+    </article>
+  </div>
+  <div class="forms-pick">
+    <h3>Pick the form</h3>
+    <p>For each job, pick what you would use first.</p>
+    <div id="pickList"></div>
+  </div>
+</section>
+
+<!-- ================= REQUIREMENTS ================= -->
+<section class="sec sec-soft" id="requirements">
+  <div class="sec-head">
+    <h2>One owner per subsystem</h2>
+    <p>Requirements stop two commands from fighting over the same motor.</p>
+  </div>
+  <div class="sec-body">
+    <p class="lead">A subsystem belongs to one command at a time.</p>
+    <div class="notes">
+      <div class="note"><h3>Say what you need</h3><p>Call <code>addRequirements(arm)</code>, or pass the subsystem as the last argument to something like <code>Commands.runOnce(...)</code>.</p></div>
+      <div class="note"><h3>If it&rsquo;s taken, the old owner loses it</h3><p>The scheduler cancels whoever had it and hands it over. That&rsquo;s why letting go of &ldquo;lock heading&rdquo; gives Drive back to the joysticks: <code>setDefaultCommand(...)</code> runs whenever nothing else is using <code>Drive</code>.</p></div>
+      <div class="note"><h3>No requirements, no conflicts</h3><p>It never kicks anything off and never gets kicked off. Fine for logging, a bug for anything that moves a mechanism.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec sec-dark" id="requirements-lab" aria-labelledby="lab2-h">
+  <div class="lab-head">
+    <h2 id="lab2-h">The subsystem board</h2>
+    <p>Schedule commands in different orders and see who ends up with each subsystem.</p>
+  </div>
+  <div class="lab lab-board">
+    <div class="board" id="board">
+      <div class="slot" data-sub="Drive"><h3>Drive</h3><p class="owner" id="own-Drive"></p></div>
+      <div class="slot" data-sub="Arm"><h3>Arm</h3><p class="owner" id="own-Arm"></p></div>
+      <div class="slot" data-sub="Flywheel"><h3>Flywheel</h3><p class="owner" id="own-Flywheel"></p></div>
+    </div>
+    <div class="board-side">
+      <p class="board-q" id="boardQ">Try this: start the Shoot sequence and check that Drive keeps its joystick command. Then guess what happens to the arm and flywheel if you schedule Spin up flywheel.</p>
+      <div class="chips" id="chips"></div>
+      <ol class="log" id="boardLog" aria-live="polite"></ol>
+      <button class="btn btn-quiet" id="boardReset" type="button">Reset the board</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================= TRIGGERS ================= -->
+<section class="sec" id="triggers">
+  <div class="sec-head">
+    <h2>Buttons start commands</h2>
+    <p>The scheduler watches each button every tick. The binding you pick decides what a press or release does.</p>
+  </div>
+  <div class="trig-read">
+    <p class="lead">A button matters at two moments: when it goes down and when it comes back up.</p>
+    <div class="binds">
+      <div class="bind"><h3>onTrue</h3><p>Starts on press. After that the command is on its own.</p></div>
+      <div class="bind"><h3>whileTrue</h3><p>Starts on press, cancelled on release. Our &ldquo;hold to align&rdquo; binding.</p></div>
+      <div class="bind"><h3>toggleOnTrue</h3><p>Each press flips it. On if it was off, off if it was on.</p></div>
+      <div class="bind"><h3>onFalse</h3><p>Starts on release.</p></div>
+    </div>
+    <p class="aside">Almost every drive binding in <code>RobotContainer</code> is <code>whileTrue</code>. Hold it and the robot goes to a pose. Let go and the joysticks take over again.</p>
+  </div>
+  <div class="trig-lab" id="trigLab">
+    <div class="trig-controls">
+      <label for="tbBind">Binding</label>
+      <select id="tbBind">
+        <option value="onTrue">driver.a().onTrue(cmd)</option>
+        <option value="whileTrue">driver.a().whileTrue(cmd)</option>
+        <option value="toggleOnTrue">driver.a().toggleOnTrue(cmd)</option>
+        <option value="onFalse">driver.a().onFalse(cmd)</option>
+      </select>
+      <label for="tbCmd">Command</label>
+      <select id="tbCmd">
+        <option value="forever">Runs until cancelled (like HolonomicDrive extends Command)</option>
+        <option value="three">Finishes after 3 ticks (like SetArmAngleTemplate extends Command)</option>
+      </select>
+    </div>
+    <div class="strip" id="strip" role="img" aria-label="Timeline of button and command state"></div>
+    <p class="trig-out" id="tbOut" role="status"></p>
+  </div>
+</section>
+
+<!-- ================= GROUPS ================= -->
+<section class="sec sec-soft" id="groups">
+  <div class="sec-head">
+    <h2>Small commands, composed</h2>
+    <p>Build a routine out of commands you already trust.</p>
+  </div>
+  <div class="groups">
+    <table class="gtable">
+      <caption class="sr">Command groups and when each one finishes</caption>
+      <thead><tr><th scope="col">Group</th><th scope="col">Runs</th><th scope="col">Finishes when</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Sequence</th><td>One after another</td><td>The last one finishes</td></tr>
+        <tr><th scope="row">Parallel</th><td>All at once</td><td>Every one has finished</td></tr>
+        <tr><th scope="row">Race</th><td>All at once</td><td>The first one finishes. The rest are cancelled.</td></tr>
+        <tr><th scope="row">Deadline</th><td>All at once</td><td>The named deadline command finishes. The rest are cancelled.</td></tr>
+      </tbody>
+    </table>
+    <div class="notes notes-pair">
+      <div class="note"><h3>A group holds everything</h3><p>It keeps every subsystem its members need for as long as it runs, even while it is only waiting.</p></div>
+      <div class="note"><h3>Two rules</h3><p>A command object can only go in one group, so make a new one each time. An <code>InstantCommand</code> is finished the moment it starts, so adding a timeout or <code>until</code> does nothing.</p></div>
+    </div>
+  </div>
+  <div class="builder" id="builder">
+    <div class="builder-head">
+      <h3>Order the shoot routine</h3>
+      <p>Put these six steps in an order that works. There is more than one right answer. Use the arrows to move them.</p>
+    </div>
+    <ol class="steps" id="steps"></ol>
+    <div class="builder-foot">
+      <button class="btn" id="stepsCheck" type="button">Check my order</button>
+      <p id="stepsOut" role="status"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PRACTICE ================= -->
+<section class="sec sec-dark" id="practice">
+  <div class="sec-head sec-head-wide">
+    <h2>Find the bug</h2>
+    <p>All four come from our repository. Pick what&rsquo;s wrong, then read why.</p>
+  </div>
+  <div class="bugs" id="bugs"></div>
+</section>
+
+<section class="sec" id="build">
+  <div class="sec-head">
+    <h2>Now write some</h2>
+    <p>Write each one on paper or in the box, then open the answer and compare. None of this touches the robot code.</p>
+  </div>
+  <div class="tasks" id="tasks"></div>
+</section>
+
+<section class="sec sec-soft" id="next">
+  <div class="sec-head">
+    <h2>Where to read next</h2>
+    <p>Keep this page open next to them.</p>
+  </div>
+  <ul class="files">
+    <li><a href="../SequentialCommandTemplate.java">commands/SequentialCommandTemplate.java</a> <span><code>extends SequentialCommandGroup</code>. A group written as a class, and the comment about doing it inline.</span></li>
+    <li><a href="../SetArmAngleTemplate.java">commands/SetArmAngleTemplate.java</a> <span><code>extends Command</code>. All four methods, with a working <code>isFinished()</code>.</span></li>
+    <li><a href="../drive/HolonomicDrive.java">commands/drive/HolonomicDrive.java</a> <span><code>extends Command</code>. A command that never finishes and reads speeds from a supplier.</span></li>
+    <li><a href="../../RobotContainer.java">RobotContainer.java</a> <span>All the bindings, the default command and the auto commands.</span></li>
+    <li><a href="../../subsystems/flywheel/Flywheel.java">subsystems/flywheel/Flywheel.java</a> <span>Command factories inside a subsystem.</span></li>
+    <li><a href="../../subsystems/linear_slide/LinearSlide.java">subsystems/linear_slide/LinearSlide.java</a> <span><code>setSlideTarget</code>, the third bug in context.</span></li>
+  </ul>
+</section>
+
+</main>
+
+<footer class="foot">
+  <p>Commands training</p>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
